@@ -10,6 +10,7 @@
   "scripts": {
     "check": "node scripts/check.ts",
     "test": "node scripts/check.ts --all",
+    "try": "node scripts/try.ts",
     "dojo": "node scripts/dashboard.ts",
     "report": "node scripts/report.ts",
     "reset": "node scripts/reset.ts",

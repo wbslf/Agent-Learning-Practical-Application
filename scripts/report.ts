@@ -178,7 +178,9 @@ async function main(): Promise<void> {
       const zRows = rows.filter((r) => all.find((c) => c.id === r.id)?.zone === zone);
       const zPassed = zRows.filter((r) => r.status === "passed").length;
       const zPct = zRows.length > 0 ? Math.round((zPassed / zRows.length) * 100) : 0;
-      const independent = zRows.length > 0 && zRows.every((r) => all.find((c) => c.id === r.id)?.requires);
+      // 徽标由 ZONE_META.tag 决定，不从 requires 推断 —— Zone 0 也有 requires（空数组），
+      // 但它是入口不是支线，用 requires 判断会把它错标成「独立支线」。
+      const tag = meta.tag ?? "";
 
       return `
     <section class="zone">
@@ -186,7 +188,7 @@ async function main(): Promise<void> {
         <div class="zone-title">
           <span class="znum">${zone}</span>
           <h2>${esc(meta.name)}</h2>
-          ${independent ? '<span class="tag">独立支线</span>' : ""}
+          ${tag ? `<span class="tag">${esc(tag)}</span>` : ""}
         </div>
         <div class="zone-stat">${zPassed}/${zRows.length}</div>
       </div>

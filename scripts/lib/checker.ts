@@ -118,6 +118,12 @@ export const expect = {
 };
 
 function fmt(v: unknown): string {
+  // JSON.stringify(NaN) 会返回 "null"，那样报错信息就成了「期望 null 实际 null」，
+  // 完全看不出问题 —— 而 NaN 恰恰是 Zone 0 要反复强调的坑。这几种值必须原样打出来。
+  if (typeof v === "number" && !Number.isFinite(v)) return String(v);
+  if (Object.is(v, -0)) return "-0";
+  if (v === undefined) return "undefined";
+  if (typeof v === "function") return `[函数 ${(v as { name?: string }).name || "匿名"}]`;
   if (typeof v === "string") return JSON.stringify(v);
   try {
     return JSON.stringify(v);

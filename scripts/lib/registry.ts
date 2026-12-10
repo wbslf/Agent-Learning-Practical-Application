@@ -45,13 +45,22 @@ export function zoneOf(all: CheckDefinition[], zone: number): CheckDefinition[] 
   return all.filter((c) => c.zone === zone);
 }
 
-export const ZONE_META: Record<number, { name: string; tagline: string }> = {
+/**
+ * Zone 的展示信息。
+ *
+ * tag 是标题旁边那个小徽标，只在真的需要提醒时才给：
+ * Zone 0 要说清「从这里开始」，Zone 6 要说清「这是支线，不用等主线通关」。
+ * 别用「requires 有没有值」去推断这件事 —— Zone 0 也有 requires（空数组），
+ * 而它不是支线，它是入口。
+ */
+export const ZONE_META: Record<number, { name: string; tagline: string; tag?: string }> = {
+  0: { name: "预备营", tagline: "零基础起点：先把「改代码 → 跑一遍 → 看输出」练熟", tag: "从这里开始" },
   1: { name: "服务端地基", tagline: "没有框架遮挡：字节怎么进来，流怎么出去" },
   2: { name: "工具契约", tagline: "让模型真的能调用你的代码，而不是假装" },
   3: { name: "检索术", tagline: "给自己的模型喂它没见过的资料，并且能溯源" },
   4: { name: "编排者", tagline: "多步任务、条件分支、中断恢复、失败隔离" },
   5: { name: "上线之路", tagline: "能观测、能评测、能被别的 Agent 当工具用" },
-  6: { name: "Python 工坊", tagline: "同一套道理换个语言：类型、并发、检索，Python 的坑不一样" },
+  6: { name: "Python 工坊", tagline: "同一套道理换个语言：类型、并发、检索，Python 的坑不一样", tag: "独立支线" },
 };
 
 /** 所有出现过的 zone，按序。dashboard / check 都靠它遍历，新增 zone 不用改两处。 */

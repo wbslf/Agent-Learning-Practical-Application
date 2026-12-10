@@ -202,6 +202,9 @@ async function main() {
   // 解锁提示
   const doneNow = completedSet(progress);
   for (const zone of zoneNumbers(all)) {
+    // Zone 0 是起点，不是「通关后解锁下一关」链条上的一环：
+    // 它和 Zone 1 同时可用，所以打通它不该弹「Zone 1 已解锁」这种误导提示。
+    if (zone === 0) continue;
     const zc = zoneOf(all, zone);
     if (zc.length === 0) continue;
     // 独立支线（例如 Python 轨道）不参与「解锁下一个 Zone」的提示

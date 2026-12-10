@@ -264,6 +264,35 @@ export async function runProbe(opts: RunProbeOptions): Promise<ProbeResult> {
   }
 }
 
+/**
+ * 找出这台机器上能用的那个 python 命令本身（"python" / "py" / "python3"）。
+ *
+ * execPython 内部会挨个试，但 `npm run try` 要自己起进程，得知道该用哪个名字。
+ * 顺便要求 3.11+ —— 3.10 及以前 asyncio.wait_for 抛的异常类型不一样，
+ * Zone 6 的验收会因此给出误导性的失败信息。
+ */
+let resolvedBin: string | null | undefined;
+
+export async function resolvePython(): Promise<string | null> {
+  if (resolvedBin !== undefined) return resolvedBin;
+  for (const bin of PYTHON_CANDIDATES) {
+    const ok = await new Promise<boolean>((resolve) => {
+      const child = spawn(bin, ["-c", "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"], {
+        windowsHide: true,
+        stdio: "ignore",
+      });
+      child.on("error", () => resolve(false));
+      child.on("exit", (code) => resolve(code === 0));
+    });
+    if (ok) {
+      resolvedBin = bin;
+      return bin;
+    }
+  }
+  resolvedBin = null;
+  return null;
+}
+
 /** 探测本机 Python 版本，用于 `npm run doctor` 之类的自检。 */
 export async function detectPython(): Promise<string | null> {
   const dir = mkdtempSync(path.join(tmpdir(), "dojo-pyv-"));
