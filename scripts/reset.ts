@@ -5,7 +5,7 @@
  */
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
-import { loadAllChecks, findCheck } from "./lib/registry.ts";
+import { hintUnknownId, loadAllChecks, findCheck } from "./lib/registry.ts";
 import { ROOT } from "./lib/paths.ts";
 
 const target = process.argv[2];
@@ -21,7 +21,7 @@ const picks = target.startsWith("zone-")
   : all.filter((c) => c.id === target);
 
 if (picks.length === 0) {
-  console.error(`找不到考点：${target}`);
+  console.error(hintUnknownId(all, target));
   process.exit(1);
 }
 

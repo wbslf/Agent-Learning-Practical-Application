@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Agent 全栈技能实操训练场：22 个可验收的动手题，零依赖可跑",
+  "description": "Agent 全栈技能实操训练场：34 个可验收的动手题（TypeScript 28 + Python 6），零依赖可跑",
   "engines": {
     "node": ">=22.18"
   },

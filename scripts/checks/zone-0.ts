@@ -22,6 +22,8 @@ const JSONS = "zone-0/z0-n8/json.ts";
 const SHAPES = "zone-0/z0-n9/shapes.ts";
 const MAIN = "zone-0/z0-n9/main.ts";
 const PY = "zone-0/z0-n10/basics.py";
+const PY_CART = "zone-0/z0-n11/cart.py";
+const PY_PAIRS = "zone-0/z0-n12/pairs.py";
 
 /** 跑一段代码，把它抛出来的错误信息抓回来。没抛错就是不合格。 */
 function messageOf(fn: () => unknown, why: string): string {
@@ -39,7 +41,7 @@ function mustThrow(fn: () => unknown, why: string): string {
 }
 
 // ---------------------------------------------------------------
-// z0-1 打印与字符串
+// z0-n1 打印与字符串
 // ---------------------------------------------------------------
 type HelloMod = {
   greet: (name: string) => string;
@@ -967,6 +969,189 @@ const z0n10: CheckDefinition = {
   ],
 };
 
+// ---------------------------------------------------------------
+// z0-n11 类与对象（Python）
+// ---------------------------------------------------------------
+const z0n11: CheckDefinition = {
+  id: "z0-n11",
+  node: "foundation/f11-class",
+  zone: 0,
+  kind: "exercise",
+  xp: 30,
+  title: "类与对象：class / self 管的是「这份数据归谁」",
+  brief:
+    "把数据和操作它的函数捆成一个对象。三个坑都是同一个根：写在 class 里、def 外面的东西只创建一次，所有对象共用。self 写进 __init__ 才是每辆车一份。",
+  requires: [],
+  files: [PY_CART],
+  hints: [
+    "类体里写 counts = {} 是「类属性」：所有实例共用同一个 dict。必须写进 __init__：self.counts = {}。",
+    "self 是「正在被操作的那一个」。写 a.add(\"苹果\") 时 Python 自动把 a 当第一个参数传进去，你只写一个参数。",
+    "统计次数用 self.counts.get(name, 0) + qty：.get 在键不存在时给默认值，不会抛 KeyError。",
+    "sum(self.counts.values()) 是所有数量之和；len(self.counts) 是「几种」，别混。",
+  ],
+  goals: [
+    {
+      text: "两辆购物车互不影响（这是类属性那个坑）",
+      async test(ctx) {
+        await ctx.py(
+          PY_CART,
+          [
+            `a = mod.ShoppingCart()`,
+            `a.add("苹果", 3)`,
+            `b = mod.ShoppingCart()`,
+            `eq(b.total_qty(), 0,`,
+            `   "新建的购物车必须是空的。现在它里面有东西，说明 counts 写在了 class 里 —— "`,
+            `   "那是「类属性」，只在定义时创建一次，所有购物车共用同一份。要写进 __init__：self.counts = {}")`,
+            `eq(a.total_qty(), 3, "A 加了 3 件，A 自己要记得住")`,
+          ].join("\n"),
+        );
+      },
+    },
+    {
+      text: "同一个名字加两次是累加，不是覆盖",
+      async test(ctx) {
+        await ctx.py(
+          PY_CART,
+          [
+            `c = mod.ShoppingCart()`,
+            `c.add("苹果", 2)`,
+            `c.add("苹果", 3)`,
+            `eq(c.total_qty(), 5,`,
+            `   "加了 2 个再 3 个，一共 5 个。现在是 3，说明 self.counts[name] = qty 把前一次覆盖掉了 —— "`,
+            `   "要在原来的基础上加：self.counts.get(name, 0) + qty")`,
+          ].join("\n"),
+        );
+      },
+    },
+    {
+      text: "默认加 1 件（qty=1 真的生效）",
+      async test(ctx) {
+        await ctx.py(
+          PY_CART,
+          [
+            `d = mod.ShoppingCart()`,
+            `d.add("牛奶")`,
+            `eq(d.total_qty(), 1, "不写数量就是 1 件")`,
+            `d.add("牛奶")`,
+            `eq(d.total_qty(), 2, "再来一次就是 2 件 —— 默认参数 + 累加，两件事都得对")`,
+          ].join("\n"),
+        );
+      },
+    },
+    {
+      text: "total_qty 数的是「几件」，不是「几种」",
+      async test(ctx) {
+        await ctx.py(
+          PY_CART,
+          [
+            `e = mod.ShoppingCart()`,
+            `e.add("苹果", 3)`,
+            `e.add("香蕉", 2)`,
+            `e.add("梨", 4)`,
+            `eq(e.total_qty(), 9,`,
+            `   "3+2+4 = 9 件。现在返回 3，说明用的是 len(self.counts) —— 那数的是「三种东西」，不是件数")`,
+            `eq(mod.ShoppingCart().total_qty(), 0, "空车是 0")`,
+          ].join("\n"),
+        );
+      },
+    },
+  ],
+};
+
+// ---------------------------------------------------------------
+// z0-n12 一次报全（Python）
+// ---------------------------------------------------------------
+const z0n12: CheckDefinition = {
+  id: "z0-n12",
+  node: "foundation/f12-errors",
+  zone: 0,
+  kind: "exercise",
+  xp: 35,
+  title: "一次报全：raise / try-except / 遍历字典",
+  brief:
+    "用户给的表格里有几行是错的。不要在第一个错上停下 —— 全挑出来一起报。这是 z6-n1 的 validate 要求的核心能力，这里先写个小的。",
+  requires: [],
+  files: [PY_PAIRS],
+  hints: [
+    "报错信息要能直接照着改：说清「第几项」和「原文是什么」。enumerate(items, start=1) 能给你序号。",
+    "except 后面要写种类（except ValueError as e），别写光秃秃的 except: —— 那样连自己打错变量名都会被吞掉。",
+    "收集错误用一个 list，最后 \"；\".join(problems) 拼成一句再 raise。",
+    "int(\"x\") 自己就会抛 ValueError，但它的信息里没有「第几项」。所以先自己判断 value.isdigit()，再转。",
+  ],
+  goals: [
+    {
+      text: "正常输入能解析成 dict",
+      async test(ctx) {
+        await ctx.py(
+          PY_PAIRS,
+          [
+            `eq(mod.parse_pairs("apple:3,banana:2"), {"apple": 3, "banana": 2}, "基本功能")`,
+            `eq(mod.parse_pairs("apple:3"), {"apple": 3}, "只有一项")`,
+            `eq(mod.parse_pairs(" a : 3 "), {"a": 3},`,
+            `   "两侧有空格也要能处理 —— 用户从表格里复制出来的数据经常带空格，用 strip() 去掉")`,
+            `eq(mod.parse_pairs(""), {}, "空字符串给空 dict，不要报错")`,
+          ].join("\n"),
+        );
+      },
+    },
+    {
+      text: "坏数据抛 ValueError，且信息里说得清是第几项",
+      async test(ctx) {
+        const why =
+          "用户看到「第 2 项没有冒号：'cherry'」能立刻去改那一项；" +
+          "看到「not enough values to unpack (expected 2, got 1)」只能去读源码。" +
+          "报错信息是给用户看的，不是给解释器看的。";
+        await ctx.py(
+          PY_PAIRS,
+          [
+            `e = raises(lambda: mod.parse_pairs("apple:3,cherry"), ValueError, ${JSON.stringify(why)})`,
+            `msg = str(e)`,
+            `ok("cherry" in msg, "报错信息里要带上出问题的那一项原文，现在是：" + msg)`,
+            `ok("2" in msg, "报错信息里要有序号（这是第 2 项），现在是：" + msg)`,
+            `e2 = raises(lambda: mod.parse_pairs("apple:3,banana:x"), ValueError, "值不是整数也要抛 ValueError")`,
+            `ok("banana:x" in str(e2), "值不是数字时，同样要说清是哪一项，现在是：" + str(e2))`,
+          ].join("\n"),
+        );
+      },
+    },
+    {
+      text: "parse_all 遇到坏的不会中断，能一次报全",
+      async test(ctx) {
+        await ctx.py(
+          PY_PAIRS,
+          [
+            `eq(mod.parse_all(["apple:3", "banana:2"]), {"apple": 3, "banana": 2}, "全都对的时候正常合并")`,
+            `eq(mod.parse_all([]), {}, "空列表给空 dict")`,
+            `e = raises(lambda: mod.parse_all(["apple:3", "cherry", "banana:x"]), ValueError,`,
+            `            "两条坏数据、一条好的：必须把所有问题一次性报出来")`,
+            `msg = str(e)`,
+            `ok("cherry" in msg, "第一个坏项（cherry）没被报出来，现在是：" + msg)`,
+            `ok("banana:x" in msg,`,
+            `   "第二个坏项（banana:x）没被报出来 —— 说明碰到第一个错就停下了。"`,
+            `   "用户得改一次跑一次，两个错就要跑两遍。现在是：" + msg)`,
+          ].join("\n"),
+        );
+      },
+    },
+    {
+      text: "summarize 用 items() 拼成一句，空字典给「（空）」",
+      async test(ctx) {
+        await ctx.py(
+          PY_PAIRS,
+          [
+            `eq(mod.summarize({"apple": 3, "banana": 2}), "apple 3 个；banana 2 个",`,
+            `   "分隔符是中文分号「；」，每一项后面跟「 个」。这两处都在防止下游把它当逗号分隔的 CSV 再切一次")`,
+            `eq(mod.summarize({"apple": 3}), "apple 3 个", "只有一项时不要多出分隔符")`,
+            `eq(mod.summarize({}), "（空）",`,
+            `   "空字典必须返回「（空）」。返回空字符串的话，下游分不清「真的没有数据」和「格式化时漏了」")`,
+            `eq(mod.summarize({"梨": 1}), "梨 1 个", "中文键一样处理")`,
+          ].join("\n"),
+        );
+      },
+    },
+  ],
+};
+
 export const defs: CheckDefinition[] = [
   z0n1,
   z0n2,
@@ -978,4 +1163,6 @@ export const defs: CheckDefinition[] = [
   z0n8,
   z0n9,
   z0n10,
+  z0n11,
+  z0n12,
 ];

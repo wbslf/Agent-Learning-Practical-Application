@@ -8,7 +8,7 @@
  *   npm run check -- --all  忽略解锁顺序，全跑
  *   npm run check -- --retry  只跑上次没过的
  */
-import { loadAllChecks, findCheck, isUnlocked, zoneOf, zoneNumbers, ZONE_META } from "./lib/registry.ts";
+import { loadAllChecks, findCheck, hintUnknownId, isUnlocked, zoneOf, zoneNumbers, ZONE_META } from "./lib/registry.ts";
 import { runCheck } from "./lib/checker.ts";
 import { ROOT } from "./lib/paths.ts";
 import { loadProgress, saveProgress, completedSet, summarize } from "./lib/progress.ts";
@@ -58,7 +58,7 @@ async function main() {
       } else if (findCheck(all, t)) {
         wanted.add(t);
       } else {
-        console.error(`找不到考点：${t}`);
+        console.error(hintUnknownId(all, t));
         process.exit(1);
       }
     }

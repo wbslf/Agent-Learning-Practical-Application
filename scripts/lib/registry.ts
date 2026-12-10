@@ -67,3 +67,40 @@ export const ZONE_META: Record<number, { name: string; tagline: string; tag?: st
 export function zoneNumbers(all: CheckDefinition[]): number[] {
   return [...new Set(all.map((c) => c.zone))].sort((a, b) => a - b);
 }
+
+/**
+ * 打错 id 的时候该说什么。
+ *
+ * 这件事看起来微不足道，但对零基础的人是硬卡点：他在 GLOSSARY 里看到 `z0-n1`、
+ * 手抄成 `z0-1`，然后只得到一句「找不到考点：z0-1」—— 他不知道是自己抄错了，
+ * 还是会话里根本没有这一关，也不知道下一步该干什么。
+ *
+ * 所以这里做两件事：猜他想找哪个（z0-1 → z0-n1），再把可用范围告诉他。
+ * 只做「精确匹配失败」的那条路，不影响正常调用。
+ */
+export function hintUnknownId(all: CheckDefinition[], target: string): string {
+  const lines: string[] = [`找不到考点：${target}`];
+
+  // z0-1 / z0n1 / z0_n1 / Z0-N1 都能救回来：统一成 z<zone>-n<num> 再比。
+  const loose = /^z\s*(\d+)\s*[-_ ]?\s*n?\s*(\d+)$/i.exec(target.trim());
+  if (loose) {
+    const guess = `z${loose[1]}-n${loose[2]}`;
+    if (findCheck(all, guess)) {
+      lines.push("");
+      lines.push(`是不是想打 ${guess}？  →  npm run try ${guess}   （先跑一遍看输出）`);
+      return lines.join("\n");
+    }
+  }
+
+  // zone-9 这种：告诉他到底有哪几个 Zone。
+  if (/^zone-/i.test(target.trim())) {
+    lines.push("");
+    lines.push(`可用的 Zone：${zoneNumbers(all).map((n) => `zone-${n}`).join(" / ")}`);
+    return lines.join("\n");
+  }
+
+  lines.push("");
+  lines.push(`全部考点都在里面：npm run dojo`);
+  lines.push(`零基础从这关开始：npm run try z0-n1`);
+  return lines.join("\n");
+}

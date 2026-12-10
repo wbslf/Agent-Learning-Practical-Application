@@ -8,7 +8,7 @@
  */
 import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { loadAllChecks, findCheck } from "./lib/registry.ts";
+import { hintUnknownId, loadAllChecks, findCheck } from "./lib/registry.ts";
 import { ROOT } from "./lib/paths.ts";
 import { spawnSync } from "node:child_process";
 
@@ -25,7 +25,7 @@ if (!id) {
 const all = await loadAllChecks();
 const def = findCheck(all, id);
 if (!def) {
-  console.error(`找不到考点：${id}`);
+  console.error(hintUnknownId(all, id));
   process.exit(1);
 }
 

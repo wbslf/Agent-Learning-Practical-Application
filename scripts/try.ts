@@ -2,7 +2,7 @@
 /**
  * 「先跑一遍看看」。
  *
- *   npm run try z0-1       跑这个考点的文件，看它现在的输出
+ *   npm run try z0-n1       跑这个考点的文件，看它现在的输出
  *   npm run try zone-0     跑整个 Zone 的所有文件
  *
  * 它只做一件事：把 def.files 里的文件挨个执行一遍，原样把输出打给你。
@@ -14,7 +14,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { findCheck, loadAllChecks, zoneOf } from "./lib/registry.ts";
+import { findCheck, hintUnknownId, loadAllChecks, zoneOf } from "./lib/registry.ts";
 import { ROOT } from "./lib/paths.ts";
 import { resolvePython } from "./lib/py.ts";
 
@@ -29,7 +29,7 @@ const C = {
 
 const target = process.argv[2];
 if (!target) {
-  console.log("用法：npm run try <考点id>      例如 npm run try z0-1");
+  console.log("用法：npm run try <考点id>      例如 npm run try z0-n1");
   console.log("      npm run try zone-0        把这个 Zone 的所有文件都跑一遍");
   console.log("");
   console.log(`${C.dim}它只是把文件跑一遍给你看输出。验收用 npm run check <考点id>。${C.reset}`);
@@ -42,7 +42,7 @@ const picks = target.startsWith("zone-")
   : [findCheck(all, target)].filter((c) => c !== undefined);
 
 if (picks.length === 0) {
-  console.error(`找不到考点：${target}`);
+  console.error(hintUnknownId(all, target));
   process.exit(1);
 }
 
