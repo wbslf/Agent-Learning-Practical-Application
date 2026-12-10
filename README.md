@@ -60,6 +60,7 @@ npm run check z1-n1 # 验收第一关
 | 命令 | 作用 |
 |---|---|
 | `npm run dojo` | 仪表盘：进度、等级、下一步建议 |
+| `npm run report` | 生成 `data/report.html`：自包含的进度报告，双击就开 |
 | `npm run check` | 跑当前所有已解锁的关 |
 | `npm run check z2-n3` | 只跑一关 |
 | `npm run check zone-2` | 跑一个 Zone |
@@ -78,6 +79,38 @@ npm run check z1-n1 # 验收第一关
 参考实现放在 `solutions/`，起始骨架放在 `templates/`。如果 `npm run check` 发现你的文件和 `solutions/` 逐字节相同，会判为 **`⊙ 通过但不计 XP`**——跑通了，但没学到。TypeScript 和 Python 文件都会被检查。
 
 `npm run reset z1-n1` 永远能把你拉回干净的骨架。
+
+### 在哪里写代码
+
+直接打开 `zone-*/` 下对应的那个文件改就行。骨架里已经留好了 `TODO 1..4`，每个 TODO 上面写着这一步要做什么、容易踩什么坑。
+
+```bash
+# 1. 编辑器里打开 zone-1/z1-n1/server.ts，把 TODO 填掉
+# 2. 验收
+npm run check z1-n1
+# 3. 看哪条没过，回去改，再跑
+```
+
+三个目录别搞混：
+
+| 目录 | 是什么 | 你要动它吗 |
+|---|---|---|
+| `zone-*/` | 你的作业区（起始是带 TODO 的骨架） | ✅ 就在这里写 |
+| `templates/` | 骨架的原始备份，`npm run reset` 从这里覆盖 | ❌ 别动 |
+| `solutions/` | 参考实现 | ❌ 别动（见上面「抄答案」） |
+
+最顺的用法是用编辑器打开整个文件夹、终端里跑 `check`，改完按上箭头重跑。不需要在浏览器里写代码——这不是个 Web 应用。
+
+### 为什么不做成网页
+
+这个项目的核心动作是**写代码 → 跑命令 → 读报错**，界面的自然形态是「编辑器 + 终端」，不是浏览器。强行做成网页只有两个结果：要么你得在浏览器里写代码（离真实工作环境更远），要么你在两个窗口间来回切（更慢）。而且会引入构建步骤，直接破坏「零依赖、不需要 npm install」。
+
+但终端里的输出看完就滚没了，也没法存档。所以补了 `npm run report`：生成的是一份**静态快照**，不是应用——
+
+- **单个 HTML 文件，全部内联**（CSS、数据都嵌在里面），没有任何外部请求。双击就能开，断网、换机器、发给别人都一样能看
+- 每关可展开，能看到验收点、要改的文件、卡住时的提示，以及**最近一次失败的具体缺口**（含"期望 200 / 实际 500 / 响应体是什么"）
+- 支持深浅色，`Ctrl+P` 能直接打成 PDF
+- 生成在 `data/report.html`，已被 gitignore 排除——不会把你的进度提交到仓库
 
 ## 不需要任何 API Key
 
@@ -110,12 +143,14 @@ shared/
   http.ts                  零依赖 HTTP 工具（读 body / SSE / 逐块吐）
 scripts/
   check.ts                 验收 CLI
+  report.ts                生成自包含 HTML 报告
   lib/checker.ts           断言引擎（起服务、比对、超时、失败信息）
   lib/py.ts                Python 探针执行器（生成临时脚本、跨进程跑断言）
   lib/registry.ts          考点注册表 + 解锁逻辑
   lib/progress.ts          进度存档 + 等级算法
   checks/zone-1..6.ts      每关的验收断言
 data/progress.json      ← 你的存档（gitignore）
+data/report.html        ← 生成的报告（gitignore）
 ```
 
 ## Python 那三关是怎么验收的

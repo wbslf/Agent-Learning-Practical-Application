@@ -90,13 +90,23 @@ for (const zone of zones) {
 }
 
 const remaining = all.filter((c) => !done.has(c.id));
-const next = remaining.find((c) => isUnlocked(all, c.id, done));
+// 优先推「试过但没过」的关：否则会推荐一个全新的关，而你手里明明有个卡住的，
+// 结果旧问题越积越多。同一个判断在 scripts/report.ts 里也有一份（保持一致）。
+const next =
+  remaining.find((c) => {
+    const rec = p.records[c.id];
+    return rec && rec.attempts > 0 && isUnlocked(all, c.id, done);
+  }) ?? remaining.find((c) => isUnlocked(all, c.id, done));
+const isRetry = next !== undefined && (p.records[next.id]?.attempts ?? 0) > 0;
 console.log(`${C.bold}────────────────────────────────────────────────────────────────────${C.reset}`);
 if (next) {
-  console.log(`\n  ${C.yellow}▶ 下一步${C.reset} ${C.bold}${next.id}${C.reset} ${next.title}`);
+  console.log(`\n  ${C.yellow}${isRetry ? "▶ 先把这关修通" : "▶ 下一步"}${C.reset} ${C.bold}${next.id}${C.reset} ${next.title}`);
   console.log(`    ${C.gray}${next.brief}${C.reset}`);
   console.log(`\n    ${C.cyan}npm run check ${next.id}${C.reset}   ${C.gray}验收${C.reset}`);
   console.log(`    ${C.cyan}npm run solution ${next.id} -- --peek${C.reset}   ${C.gray}卡住了看答案${C.reset}`);
+  if (isRetry) {
+    console.log(`    ${C.gray}已经试过 ${p.records[next.id]?.attempts} 次。想从头来：npm run reset ${next.id}${C.reset}`);
+  }
 } else {
   console.log(
     `\n  ${C.green}${C.bold}全部 ${all.length} 个考点已通关。${C.reset}${C.gray}你已经能自己写一个能上线的 Agent 服务了。${C.reset}`,

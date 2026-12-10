@@ -15,6 +15,14 @@ export interface CheckRecord {
   attempts: number;
   firstPassedAt: string | null;
   lastAttemptAt: string;
+  /**
+   * 最近一次失败的具体缺口（含断言的详细说明）。
+   *
+   * 为什么要存下来：`npm run check` 的屏幕输出会滚走，而 HTML 报告需要
+   * 说清「我卡在哪、为什么」。只存 passed:false 的报告等于什么都没说。
+   * 通过后清空，避免报告里挂着已经修好的旧错误。
+   */
+  lastGaps?: string[];
 }
 
 export interface Progress {

@@ -1,6 +1,10 @@
 node_modules/
+# 你的存档与生成的报告（个人快照，不该进仓库）
 data/progress.json
+data/progress.json.broken-*
+data/report.html
 data/*.tmp
+data/*.png
 .env
 .env.local
 .DS_Store

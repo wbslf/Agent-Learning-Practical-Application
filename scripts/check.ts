@@ -146,6 +146,7 @@ async function main() {
           `    ${C.gray}自己改写成能通过的样子才有分。参考实现转成"只有我看过答案"的记录。${C.reset}\n`,
       );
       if (!progress.seen.includes(def.id)) progress.seen.push(def.id);
+      rec.lastGaps = undefined;
     } else if (outcome.passed) {
       passCount++;
       if (!rec.passed) {
@@ -154,9 +155,13 @@ async function main() {
       }
       rec.passed = true;
       rec.passes += 1;
+      // 已经通过就把旧缺口清掉，否则报告里会挂着早就修好的错误
+      rec.lastGaps = undefined;
       console.log(`  ${C.green}✓ 通过${C.reset} ${C.gray}${outcome.goals.length} 个验收点 · ${outcome.durationMs}ms${C.reset}\n`);
     } else {
       const failed = outcome.goals.filter((g) => !g.ok);
+      // 存下具体缺口，供 npm run report 生成可读报告
+      rec.lastGaps = failed.map((g) => (g.detail ? `${g.text}\n${g.detail}` : g.text));
       console.log(`  ${C.red}✗ 未通过${C.reset} ${C.gray}${failed.length} 处缺口${C.reset}`);
       for (const g of failed) {
         console.log(`    ${C.red}·${C.reset} ${g.text}`);
