@@ -1,0 +1,21 @@
+{
+  "name": "agent-dojo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent 全栈技能实操训练场：18 个可验收的动手题，零依赖可跑",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "check": "node scripts/check.ts",
+    "test": "node scripts/check.ts --all",
+    "status": "node scripts/status.ts",
+    "dojo": "node scripts/dashboard.ts",
+    "reset": "node scripts/reset.ts",
+    "solution": "node scripts/solution.ts",
+    "typecheck": "node scripts/typecheck.ts",
+    "mock:llm": "node scripts/mock-llm-cli.ts"
+  },
+  "devDependencies": {}
+}
