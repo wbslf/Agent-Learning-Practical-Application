@@ -106,6 +106,39 @@ const z5n1: CheckDefinition = {
         expect.equal(a1!.depth, 2, "第二层子节点 depth 应为 2");
       },
     },
+    {
+      text: "estimateCost 只累加 llm span 的 token，嵌套的也要算到",
+      async test(ctx) {
+        const { Tracer, estimateCost } = await ctx.load<{
+          Tracer: new (n: string) => {
+            start: (n: string, k: string, i?: unknown) => unknown;
+            end: (o?: unknown) => unknown;
+            snapshot: () => unknown;
+          };
+          estimateCost: (span: unknown, pricePer1k?: number) => { tokens: number; cost: number };
+        }>("zone-5/z5-n1/tracer.ts");
+
+        const t = new Tracer("root");
+        t.start("retrieve", "retrieval");
+        // llm 挂在 retrieval 下面：只遍历第一层的话会漏掉它
+        t.start("llm_1", "llm", { messages: [{ role: "user", content: "查询红烧肉" }] });
+        t.end({ usage: { total_tokens: 120 } });
+        t.end();
+        t.start("llm_2", "llm");
+        t.end({ usage: { total_tokens: 80 } });
+
+        const { tokens, cost } = estimateCost(t.snapshot(), 0.002);
+        expect.equal(
+          tokens,
+          200,
+          "token 只该从 kind === \"llm\" 的 span 里取（120 + 80）。把 retrieval/tool 也算进去会让成本虚高，算漏嵌套的又会低估——两种都让账单对不上",
+        );
+        expect.ok(
+          Math.abs(cost - 0.0004) < 1e-12,
+          `cost 应该是 tokens / 1000 * pricePer1k = 200/1000*0.002 = 0.0004，实际 ${cost}`,
+        );
+      },
+    },
   ],
 };
 
@@ -246,4 +279,235 @@ const z5boss: CheckDefinition = {
   ],
 };
 
-export const defs: CheckDefinition[] = [z5n1, z5boss];
+const z5n2: CheckDefinition = {
+  id: "z5-n2",
+  node: "agent/z5/z5-n2",
+  zone: 5,
+  kind: "exercise",
+  xp: 80,
+  title: "MCP server：让别的 Agent 能把你当工具用",
+  brief:
+    "MCP 就是「用 JSON-RPC 2.0 说话的工具箱」。握手 → 报工具 → 调用。规则只有三条，但违反任何一条，在真实客户端上的表现都是「连着但什么都不发生」——最难查的那种。",
+  files: ["zone-5/z5-n2/mcp-server.ts"],
+  hints: [
+    "没有 id 的消息是**通知**，处理完必须返回 null。回了一条响应，有的客户端会直接断开。",
+    "id 要原样回显，连同类型。客户端发 \"abc\"，你回 0，响应就永远对不上号。",
+    "两类错误别混：method 不存在是协议错误（JSON-RPC error, -32601）；工具执行失败是 result.isError。",
+    "判断「有没有 id」要用 hasOwnProperty，不能用 `id !== undefined` —— 显式传 null 也是合法 id。",
+  ],
+  goals: [
+    {
+      text: "initialize 返回协议版本、tools 能力与 serverInfo，且 id 原样回显",
+      async test(ctx) {
+        const { createMcpServer } = await ctx.load<{
+          createMcpServer: (t: unknown[]) => { handle: (m: unknown) => Promise<unknown> };
+        }>("zone-5/z5-n2/mcp-server.ts");
+
+        const server = createMcpServer([]);
+        const res = (await server.handle({
+          jsonrpc: "2.0",
+          id: "req-init-1",
+          method: "initialize",
+          params: { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "c", version: "1" } },
+        })) as {
+          jsonrpc?: string;
+          id?: unknown;
+          result?: {
+            protocolVersion?: unknown;
+            capabilities?: { tools?: unknown };
+            serverInfo?: { name?: unknown; version?: unknown };
+          };
+        };
+
+        expect.equal(res.jsonrpc, "2.0", "响应必须是 JSON-RPC 2.0");
+        expect.equal(
+          res.id,
+          "req-init-1",
+          "id 必须原样回显，**连同类型**。回成数字 0 或有包装，客户端就配不上这次的请求",
+        );
+        expect.ok(
+          typeof res.result?.protocolVersion === "string" && (res.result.protocolVersion as string).length > 0,
+          "result.protocolVersion 必须有值",
+        );
+        expect.ok(res.result?.capabilities?.tools !== undefined, "要在 capabilities 里声明 tools 能力，否则客户端不会问工具列表");
+        expect.ok(
+          typeof res.result?.serverInfo?.name === "string" && typeof res.result?.serverInfo?.version === "string",
+          "serverInfo 要有 name 和 version",
+        );
+      },
+    },
+    {
+      text: "通知（没有 id）必须返回 null，不能回响应",
+      async test(ctx) {
+        const { createMcpServer } = await ctx.load<{
+          createMcpServer: (t: unknown[]) => { handle: (m: unknown) => Promise<unknown> };
+        }>("zone-5/z5-n2/mcp-server.ts");
+
+        const server = createMcpServer([]);
+        const out = await server.handle({ jsonrpc: "2.0", method: "notifications/initialized" });
+        expect.equal(
+          out,
+          null,
+          "没有 id 的是通知，必须返回 null。回一条响应的话，严格按规范实现的客户端会直接断开连接 —— 而日志里只会显示「连接已关闭」，没有任何线索",
+        );
+
+        const other = await server.handle({ jsonrpc: "2.0", method: "notifications/cancelled", params: {} });
+        expect.equal(other, null, "任何通知都不能回响应，不只是 initialized");
+      },
+    },
+    {
+      text: "tools/list 每个工具带 name / description / inputSchema",
+      async test(ctx) {
+        const { createMcpServer } = await ctx.load<{
+          createMcpServer: (t: unknown[]) => { handle: (m: unknown) => Promise<unknown> };
+        }>("zone-5/z5-n2/mcp-server.ts");
+
+        const server = createMcpServer([
+          {
+            name: "search_docs",
+            description: "检索文档",
+            inputSchema: { type: "object", properties: { q: { type: "string" } }, required: ["q"] },
+            run: () => "hit",
+          },
+        ]);
+        const res = (await server.handle({ jsonrpc: "2.0", id: 1, method: "tools/list" })) as {
+          result?: { tools?: { name?: string; description?: string; inputSchema?: { type?: string; required?: string[] } }[] };
+        };
+
+        const tools = res.result?.tools;
+        expect.ok(Array.isArray(tools) && tools.length === 1, `tools 应该是长度为 1 的数组，实际 ${JSON.stringify(tools)}`);
+        expect.equal(tools![0]!.name, "search_docs", "工具名要透传");
+        expect.equal(tools![0]!.description, "检索文档", "description 要透传，模型靠它决定用不用这个工具");
+        expect.equal(tools![0]!.inputSchema?.type, "object", "inputSchema 要透传，且是 object 类型");
+        expect.deepEqual(tools![0]!.inputSchema?.required, ["q"], "inputSchema 里的 required 要保住");
+      },
+    },
+    {
+      text: "tools/call 成功时返回文本 content",
+      async test(ctx) {
+        const { createMcpServer } = await ctx.load<{
+          createMcpServer: (t: unknown[]) => { handle: (m: unknown) => Promise<unknown> };
+        }>("zone-5/z5-n2/mcp-server.ts");
+
+        let got: Record<string, unknown> | null = null;
+        const server = createMcpServer([
+          {
+            name: "run_sql",
+            description: "跑只读 SQL",
+            inputSchema: { type: "object", properties: { sql: { type: "string" } }, required: ["sql"] },
+            run: (args) => {
+              got = args;
+              return [{ id: 1, name: "阿罗" }];
+            },
+          },
+        ]);
+
+        const res = (await server.handle({
+          jsonrpc: "2.0",
+          id: 7,
+          method: "tools/call",
+          params: { name: "run_sql", arguments: { sql: "select 1" } },
+        })) as { id?: unknown; result?: { content?: { type?: string; text?: string }[]; isError?: boolean } };
+
+        expect.equal(res.id, 7, "id 要原样回显");
+        expect.deepEqual(got, { sql: "select 1" }, "params.arguments 要原样交给工具的 run()");
+        const content = res.result?.content;
+        expect.ok(Array.isArray(content) && content.length > 0, "result.content 必须是非空数组");
+        expect.equal(content![0]!.type, "text", "content 块的 type 必须是 text");
+        expect.ok(
+          typeof content![0]!.text === "string" && (content![0]!.text as string).includes("阿罗"),
+          `工具返回值要序列化进 content[0].text，实际：${String(content![0]!.text).slice(0, 120)}`,
+        );
+        expect.ok(res.result?.isError !== true, "成功调用不能标 isError");
+      },
+    },
+    {
+      text: "未知工具返回 isError，而不是抛异常也不是协议错误",
+      async test(ctx) {
+        const { createMcpServer } = await ctx.load<{
+          createMcpServer: (t: unknown[]) => { handle: (m: unknown) => Promise<unknown> };
+        }>("zone-5/z5-n2/mcp-server.ts");
+
+        const server = createMcpServer([]);
+        let res: unknown;
+        try {
+          res = await server.handle({
+            jsonrpc: "2.0",
+            id: 2,
+            method: "tools/call",
+            params: { name: "no_such_tool", arguments: {} },
+          });
+        } catch (err) {
+          throw new AssertionError(
+            `工具不存在时不能抛异常，要回一条 isError 响应。抛出：${(err as Error).message}\n` +
+              `    抛出去会让连接看起来像坏了，其实只是模型猜错了工具名 —— 这是可以自我纠正的。`,
+          );
+        }
+
+        const r = res as { result?: { isError?: boolean; content?: { text?: string }[] }; error?: unknown };
+        expect.equal(r.error, undefined, "工具不存在不是**协议**错误，不要用 JSON-RPC 的 error 字段");
+        expect.equal(r.result?.isError, true, "result.isError 必须是 true");
+        expect.includes(
+          (r.result?.content?.[0]?.text ?? "") as string,
+          "no_such_tool",
+          "错误文本里要点出是哪个工具找不到，模型才知道改",
+        );
+      },
+    },
+    {
+      text: "工具内部抛异常时返回 isError，并把原因带回去",
+      async test(ctx) {
+        const { createMcpServer } = await ctx.load<{
+          createMcpServer: (t: unknown[]) => { handle: (m: unknown) => Promise<unknown> };
+        }>("zone-5/z5-n2/mcp-server.ts");
+
+        const server = createMcpServer([
+          {
+            name: "boom",
+            description: "会炸的工具",
+            inputSchema: { type: "object", properties: {} },
+            run: () => {
+              throw new Error("数据库连接超时");
+            },
+          },
+        ]);
+
+        const res = (await server.handle({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "tools/call",
+          params: { name: "boom", arguments: {} },
+        })) as { result?: { isError?: boolean; content?: { text?: string }[] } };
+
+        expect.equal(res.result?.isError, true, "工具执行失败要标 isError: true");
+        expect.includes(
+          (res.result?.content?.[0]?.text ?? "") as string,
+          "数据库连接超时",
+          "要把真实原因带回去 —— 模型看到原因才能换参数重试，只看到「出错了」它就只能瞎猜",
+        );
+      },
+    },
+    {
+      text: "未知 method 走 JSON-RPC error，code 是 -32601",
+      async test(ctx) {
+        const { createMcpServer } = await ctx.load<{
+          createMcpServer: (t: unknown[]) => { handle: (m: unknown) => Promise<unknown> };
+        }>("zone-5/z5-n2/mcp-server.ts");
+
+        const server = createMcpServer([]);
+        const res = (await server.handle({
+          jsonrpc: "2.0",
+          id: "abc",
+          method: "resources/list",
+          params: {},
+        })) as { id?: unknown; error?: { code?: number; message?: string }; result?: unknown };
+
+        expect.equal(res.id, "abc", "错误响应也要带上原来的 id，否则客户端不知道是哪次调用失败");
+        expect.equal(res.result, undefined, "协议错误不能放在 result 里");
+        expect.equal(res.error?.code, -32601, "method 不存在必须用 -32601（JSON-RPC 规范里的 Method not found）");
+      },
+    },
+  ],
+};
+
+export const defs: CheckDefinition[] = [z5n1, z5n2, z5boss];

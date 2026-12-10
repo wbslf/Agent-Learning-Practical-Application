@@ -8,7 +8,7 @@
  *   npm run check -- --all  忽略解锁顺序，全跑
  *   npm run check -- --retry  只跑上次没过的
  */
-import { loadAllChecks, findCheck, isUnlocked, zoneOf, ZONE_META } from "./lib/registry.ts";
+import { loadAllChecks, findCheck, isUnlocked, zoneOf, zoneNumbers, ZONE_META } from "./lib/registry.ts";
 import { runCheck } from "./lib/checker.ts";
 import { ROOT } from "./lib/paths.ts";
 import { loadProgress, saveProgress, completedSet, summarize } from "./lib/progress.ts";
@@ -88,7 +88,8 @@ async function main() {
   const { readFileSync } = await import("node:fs");
   const path = await import("node:path");
   const isReferenceUntouched = (def: (typeof all)[number]): boolean => {
-    const candidates = def.files.filter((f) => f.endsWith(".ts"));
+    // 只比对真正的实现文件。别漏掉 .py —— 漏了的话 Python 轨道直接抄答案也能拿分。
+    const candidates = def.files.filter((f) => /\.(ts|py)$/.test(f));
     if (candidates.length === 0) return false;
     return candidates.every((f) => {
       const mine = path.join(ROOT, f);
@@ -195,12 +196,14 @@ async function main() {
 
   // 解锁提示
   const doneNow = completedSet(progress);
-  for (const zone of [1, 2, 3, 4, 5]) {
+  for (const zone of zoneNumbers(all)) {
     const zc = zoneOf(all, zone);
     if (zc.length === 0) continue;
+    // 独立支线（例如 Python 轨道）不参与「解锁下一个 Zone」的提示
+    if (zc.every((c) => c.requires)) continue;
     const wasLocked = zc.some((c) => !done.has(c.id));
     const nowOpen = zc.every((c) => doneNow.has(c.id));
-    const next = zoneOf(all, zone + 1);
+    const next = zoneOf(all, zone + 1).filter((c) => !c.requires);
     if (nowOpen && wasLocked && next.length > 0) {
       console.log(
         `\n${C.yellow}🔓 Zone ${zone + 1}「${ZONE_META[zone + 1]?.name ?? ""}」已解锁${C.reset} ${C.gray}${ZONE_META[zone + 1]?.tagline ?? ""}${C.reset}`,

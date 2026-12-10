@@ -1,6 +1,6 @@
 # Agent Dojo · Agent 全栈技能实操训练场
 
-18 个**能跑起来才算通过**的动手题。不是看视频，不是抄代码——每一关都有一组真实运行的断言在等你：起真实 HTTP 服务、发真实请求、拼真实 SSE 流、跑真实 SQL、比对真实轨迹。
+22 个**能跑起来才算通过**的动手题（TypeScript 18 + Python 3 + MCP 1）。不是看视频，不是抄代码——每一关都有一组真实运行的断言在等你：起真实 HTTP 服务、发真实请求、拼真实 SSE 流、跑真实 SQL、比对真实轨迹、在独立 python 进程里跑探针。
 
 配套课程是 [Agent-Learning-Tools](https://github.com/wbslf/Agent-Learning-Tools)（知识点讲解）。这里是它的**训练场**：课上看懂的东西，在这里必须写出来。
 
@@ -18,7 +18,7 @@ $ npm run check z2-n2
       模型永远不收敛时必须抛错终止，不能无限循环烧钱
 ```
 
-这些断言里有一批是**故意会失败的陷阱**：`SELECT 1; DROP TABLE users`、`ftp://github.com/a/b`、模型给字符串 `"3"` 当数字、流式 tool_calls 被切成 `{"ci`、`tool_call_id` 漏填。你踩过了，到真实项目里就不会踩。
+这些断言里有一批是**故意会失败的陷阱**：`SELECT 1; DROP TABLE users`、`ftp://github.com/a/b`、模型给字符串 `"3"` 当数字、流式 tool_calls 被切成 `{"ci`、`tool_call_id` 漏填；Python 那边则是 `bool("false")` 是 True、`isinstance(True, int)` 是 True、内置 `hash()` 跨进程不稳定、Semaphore 放错位置等于没限流。你踩过了，到真实项目里就不会踩。
 
 ## 30 秒开始
 
@@ -27,11 +27,15 @@ npm run dojo        # 看全貌：你在哪、下一步做什么
 npm run check z1-n1 # 验收第一关
 ```
 
-不需要 `npm install`，没有任何运行时依赖。只需要 **Node ≥ 22.18**（用到原生 TypeScript 类型擦除和 `node:sqlite`）。
+不需要 `npm install`，没有任何运行时依赖。只需要：
+
+- **Node ≥ 22.18**（用到原生 TypeScript 类型擦除和 `node:sqlite`）
+- **Python ≥ 3.11**（只有 Python 工坊那 3 关需要，其余关不碰它）
 
 > Node 版本低于 22.18 会在启动时报 `ERR_UNKNOWN_FILE_EXTENSION`。用 `node -v` 确认一下。
+> Python 装在非标准位置时，用环境变量 `DOJO_PYTHON` 指定解释器绝对路径。
 
-## 五个 Zone / 18 关
+## 六个 Zone / 22 关
 
 | Zone | 主题 | 关卡 | 你会真的做出来的东西 |
 |---|---|---|---|
@@ -39,11 +43,17 @@ npm run check z1-n1 # 验收第一关
 | 2 · 工具契约 | 让模型真的能调你的代码 | 3 + BOSS | JSON Schema 生成、参数校验、tool calling 循环、流式工具调用 → **能查库的 Agent 端点** |
 | 3 · 检索术 | 给它没见过的资料 | 3 + BOSS | 切块、向量化与余弦检索、带引用回答 → **可溯源的文档问答** |
 | 4 · 编排者 | 多步、分支、恢复 | 2 + BOSS | 状态机编排、检查点恢复 → **带人工审批与失败隔离的跑批** |
-| 5 · 上线之路 | 能观测、能评测 | 1 + BOSS | span 轨迹 → **评测集 + 回归门禁** |
+| 5 · 上线之路 | 能观测、能评测、能被调用 | 2 + BOSS | span 轨迹、MCP server → **评测集 + 回归门禁** |
+| 6 · Python 工坊 | 同一套道理换个语言 | 3 | dataclass + 运行时校验、asyncio 并发与限流、标准库检索与引用 |
 
-总计 1590 XP，分 7 个等级。
+总计 **1870 XP**，分 7 个等级。
 
-**解锁是线性的**：一个 Zone 全部通关，下一个才开。但你随时可以 `npm run check z3-n1 --all` 跳着做——只是跳着做不计进主进度。
+**解锁规则分两种：**
+
+- 主线 Zone 1→5 是**线性**的：一个 Zone 全部通关，下一个才开。
+- **Python 工坊是独立支线**，只要过了前一关就能继续，**不要求你先通关 18 个 TypeScript 关**。刚打开就能直接做 `z6-n1`。
+
+任何时候都能 `npm run check z3-n1 --all` 跳着做——只是跳着做不计进主进度。
 
 ## 命令
 
@@ -59,12 +69,13 @@ npm run check z1-n1 # 验收第一关
 | `npm run solution z1-n1 -- --peek` | 只看答案，不覆盖你的文件 |
 | `npm run solution z1-n1 -- --diff` | 看你的实现和答案的差异 |
 | `npm run reset z1-n1` | 把这一关重置回起始骨架 |
+| `npm run reset zone-6` | 重置整个 Zone（Python 三关一起） |
 | `npm run mock:llm` | 单独起本地假模型服务，用 curl 手探协议 |
-| `npm run typecheck` | 语法检查（装了 tsc 会自动做严格检查） |
+| `npm run typecheck` | 语法检查（.ts 与 .py 都查；装了 tsc 会额外做严格类型检查） |
 
 ### 关于"抄答案"
 
-参考实现放在 `solutions/`，起始骨架放在 `templates/`。如果 `npm run check` 发现你的文件和 `solutions/` 逐字节相同，会判为 **`⊙ 通过但不计 XP`**——跑通了，但没学到。
+参考实现放在 `solutions/`，起始骨架放在 `templates/`。如果 `npm run check` 发现你的文件和 `solutions/` 逐字节相同，会判为 **`⊙ 通过但不计 XP`**——跑通了，但没学到。TypeScript 和 Python 文件都会被检查。
 
 `npm run reset z1-n1` 永远能把你拉回干净的骨架。
 
@@ -83,33 +94,53 @@ POST /v1/fail               固定返回 429 + Retry-After，用来练重试
 
 想用真实模型，在 `.env.local` 里填 `LLM_BASE_URL` / `LLM_API_KEY` / `LLM_MODEL`，然后把某个考点里硬编码的 mock 地址换掉即可（多数考点已经把 `baseUrl` 做成了参数）。
 
+Python 三关不调模型，只用标准库，同样零依赖、零 key。
+
 ## 目录结构
 
 ```
-zone-1/ … zone-5/      ← 你要改的地方（起始是骨架，带 TODO）
-  z1-n1/server.ts          单文件一关，文件名就是交付物
+zone-1/ … zone-6/       ← 你要改的地方（起始是骨架，带 TODO）
+  z1-n1/server.ts           单文件一关，文件名就是交付物
   z1-boss/proxy.ts
-solutions/             ← 参考实现（与 zone-* 同结构）
-templates/             ← 起始骨架备份（npm run reset 从这里覆盖）
+  z6-n1/validate.py         从 z6 开始是 Python
+solutions/              ← 参考实现（与 zone-* 同结构）
+templates/              ← 起始骨架备份（npm run reset 从这里覆盖）
 shared/
-  mock-llm.ts             本地假模型（含流式、tool_calls、429）
-  http.ts                 零依赖 HTTP 工具（读 body / SSE / 逐块吐）
+  mock-llm.ts              本地假模型（含流式、tool_calls、429）
+  http.ts                  零依赖 HTTP 工具（读 body / SSE / 逐块吐）
 scripts/
-  check.ts                验收 CLI
-  lib/checker.ts          断言引擎（起服务、比对、超时、失败信息）
-  lib/registry.ts         考点注册表 + 解锁逻辑
-  lib/progress.ts         进度存档 + 等级算法
-  checks/zone-1..5.ts     每关的验收断言
+  check.ts                 验收 CLI
+  lib/checker.ts           断言引擎（起服务、比对、超时、失败信息）
+  lib/py.ts                Python 探针执行器（生成临时脚本、跨进程跑断言）
+  lib/registry.ts          考点注册表 + 解锁逻辑
+  lib/progress.ts          进度存档 + 等级算法
+  checks/zone-1..6.ts      每关的验收断言
 data/progress.json      ← 你的存档（gitignore）
 ```
 
+## Python 那三关是怎么验收的
+
+Node 里没法 `import` 一个 `.py`，所以 `scripts/lib/py.ts` 的做法是：把你的文件路径 + 一段探针代码拼成一个临时脚本，交给 `python` 执行，结果用哨兵行回传。
+
+探针里能用的东西（写在 `lib/py.ts` 里）：
+
+```
+mod                已经 import 好的你的模块
+ok(c, msg)         断言
+eq(a, b, msg)      相等断言（失败时同时打 repr(期望) 和 repr(实际)）
+raises(fn, ValueError, msg)   断言抛指定异常，返回那个异常对象
+log(value)         记录中间值（跨进程比对用，见 z6-n3 那条 hash 陷阱）
+```
+
+两个必须处理的坑已经处理好了：Windows 控制台默认 GBK 会炸中文（强制 `PYTHONIOENCODING=utf-8`），以及命令行传参的引号会被 shell 吃掉（改用临时文件）。
+
 ## 每关长什么样
 
-打开 `zone-2/z2-n2/loop.ts`，文件头会写清：
+打开 `zone-2/z2-n2/loop.ts` 或 `zone-6/z6-n2/gather.py`，文件头会写清：
 
 1. **这一关在做什么**（一句话说清为什么它值得练）
 2. **验收点清单**（哪几条断言在等你）
-3. **最容易漏的那个细节**（比如"tool_call_id 必须原样回填"）
+3. **最容易漏的那个细节**（比如"tool_call_id 必须原样回填"、"Semaphore 要在任务内部拿"）
 4. `TODO 1..4` 的骨架 + 每步该做什么
 
 跑 `npm run check z2-n2` 之后，失败的断言会告诉你**期望什么、实际什么、大概哪里错了**，而不是甩一段 `AssertionError` 堆栈。
@@ -120,20 +151,43 @@ data/progress.json      ← 你的存档（gitignore）
 
 **用本地哈希向量而不是真 embedding。** 目的是让你看清"检索排序"是怎么回事：为什么必须归一化、为什么纯向量会漏精确术语、为什么 `score > 0` 是个假筛子。换成真 embedding 只改 `embed()` 一个函数。
 
-**断言写得比产品还刁。** `SELECT 1; DROP TABLE`、`ftp://github.com`、`"3"` 当数字、被切碎的 `{"ci`。这些都是真实事故的形态，不是教学玩具。
+**断言写得比产品还刁。** `SELECT 1; DROP TABLE`、`ftp://github.com`、`"3"` 当数字、被切碎的 `{"ci`、`bool("false")`、内置 `hash()`。这些都是真实事故的形态，不是教学玩具。
 
 **失败信息必须可执行。** 每个断言失败时都在告诉你"去改哪儿"，而不是"你错了"。
 
+**Python 轨道是独立支线。** 它不该被"先通关 18 个 TypeScript 关"挡住，所以用显式的 `requires` 前置而不是 zone 线性顺序。同一套概念换语言重做一遍，比重做一遍 TypeScript 更有价值——坑完全不一样。
+
 ## 和课程的关系
 
-| 课程（Agent-Learning-Tools） | 训练场（这里） |
-|---|---|
-| 53 节正文、速查手册 | 18 个可验收的动手题 |
-| 讲"应该怎么做" | 判"做到了没有" |
-| 节点 slug 如 `agent/z2/z2-n2` | 考点 id 如 `z2-n2`（对应同一节） |
+课程是 5 个 Zone、24+ 个节点、53 节正文；训练场 22 个考点。两边是**多对多**，不是一一对应。下面这张表说明每个课程节点有没有对应的实操：
+
+| 课程节点 | 训练场考点 | 状态 |
+|---|---|---|
+| z1-n1 手写 HTTP | `z1-n1` | ✅ 有实操 |
+| z1-n2 SSE 流式 | `z1-n2` | ✅ 有实操 |
+| z1-n3 调 LLM | `z1-n3` | ✅ 有实操 |
+| z1-n4 配置与密钥 | `z1-n4` | ✅ 有实操 |
+| z2-n1 工具契约 | `z2-n1` | ✅ 有实操 |
+| z2-n2 tool calling 循环 | `z2-n2` | ✅ 有实操 |
+| z2-n3 流式工具调用 | `z2-n3` | ✅ 有实操 |
+| z3-n1 切块 | `z3-n1` | ✅ 有实操 |
+| z3-n2 向量与余弦 | `z3-n2` | ✅ 有实操 |
+| z3-n3 带引用问答 | `z3-n3` | ✅ 有实操 |
+| z4-n1 状态机编排 | `z4-n1` | ✅ 有实操 |
+| z4-n2 中断恢复 | `z4-n2` | ✅ 有实操 |
+| z5-n1 可观测性 | `z5-n1` | ✅ 有实操（含成本核算 `estimateCost`） |
+| z5-n2 MCP server | `z5-n2` | ✅ 有实操（曾缺失，已补） |
+| py-types 类型与校验 | `z6-n1` | ✅ 有实操（曾缺失，已补） |
+| py-async 并发与超时 | `z6-n2` | ✅ 有实操（曾缺失，已补） |
+| py-rag 标准库检索 | `z6-n3` | ✅ 有实操（曾缺失，已补） |
+| 部署与上线（进程、健康检查、灰度） | — | ⬜ 只有阅读，无实操 |
+| 配额与限流（真实账单、配额系统） | — | ⬜ 只有阅读，无实操 |
+| 多 Agent 协作（角色分工、消息传递） | — | ⬜ 只有阅读，无实操 |
+
+标 ⬜ 的三块是**已知缺口**，不是遗漏：它们需要外部依赖（真实部署环境、真实账单、多进程编排），无法在零依赖的前提下"真跑起来"验收。硬做成纯断言就退化成背概念了，那反而有害。
 
 `npm run dojo` 里每个考点都标了 id，可以直接拿去课程里对照那一节。
 
 ---
 
-MIT License. 只依赖 Node 标准库。
+MIT License. 只依赖 Node 标准库与 Python 标准库。

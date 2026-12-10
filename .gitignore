@@ -8,3 +8,9 @@ data/*.tmp
 *.starer.bak
 src/*.starter.ts
 coverage/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/

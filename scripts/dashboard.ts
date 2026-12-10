@@ -2,7 +2,7 @@
 /**
  * 训练场仪表盘：一眼看到全貌——你在哪、哪些开着、哪些卡住了。
  */
-import { loadAllChecks, isUnlocked, zoneOf, ZONE_META } from "./lib/registry.ts";
+import { loadAllChecks, isUnlocked, zoneOf, zoneNumbers, ZONE_META } from "./lib/registry.ts";
 import { loadProgress, completedSet, summarize } from "./lib/progress.ts";
 
 const C = {
@@ -21,6 +21,7 @@ const all = await loadAllChecks();
 const p = loadProgress();
 const done = completedSet(p);
 const sum = summarize(p, all);
+const zones = zoneNumbers(all);
 
 function pad(s: string, n: number): string {
   // 中文按 2 宽计算，否则对齐会歪
@@ -45,10 +46,10 @@ ${C.bold}${C.cyan}╔═══════════════════�
   ${C.gray}已通关 ${done.size}/${all.length} · BOSS 战 ${all.filter((c) => c.kind === "boss" && done.has(c.id)).length}/${all.filter((c) => c.kind === "boss").length}${C.reset}
 `);
 
-for (const zone of [1, 2, 3, 4, 5]) {
+for (const zone of zones) {
   const zc = zoneOf(all, zone);
   if (zc.length === 0) continue;
-  const meta = ZONE_META[zone];
+  const meta = ZONE_META[zone] ?? { name: `Zone ${zone}`, tagline: "" };
   const zDone = zc.filter((c) => done.has(c.id)).length;
   const unlocked = isUnlocked(all, zc[0]!.id, done);
   const cleared = zDone === zc.length;
@@ -97,6 +98,8 @@ if (next) {
   console.log(`\n    ${C.cyan}npm run check ${next.id}${C.reset}   ${C.gray}验收${C.reset}`);
   console.log(`    ${C.cyan}npm run solution ${next.id} -- --peek${C.reset}   ${C.gray}卡住了看答案${C.reset}`);
 } else {
-  console.log(`\n  ${C.green}${C.bold}全部 18 个考点已通关。${C.reset}${C.gray}你已经能自己写一个能上线的 Agent 服务了。${C.reset}`);
+  console.log(
+    `\n  ${C.green}${C.bold}全部 ${all.length} 个考点已通关。${C.reset}${C.gray}你已经能自己写一个能上线的 Agent 服务了。${C.reset}`,
+  );
 }
 console.log("");

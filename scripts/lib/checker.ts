@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { withMockLlm } from "../../shared/mock-llm.ts";
+import { runProbe, type ProbeResult } from "./py.ts";
 
 export type GoalResult = { text: string; ok: boolean; detail?: string };
 
@@ -32,6 +33,17 @@ export interface CheckContext {
     handler: (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse) => unknown,
     fn: (baseUrl: string) => Promise<T>,
   ) => Promise<T>;
+  /**
+   * 在独立 python 进程里跑一段探针，断言失败时抛 AssertionError（会继续跑后面的验收点）。
+   *
+   * 探针里可以用：
+   *   mod          已 import 好的学员模块
+   *   ok(c, msg)   断言
+   *   eq(a, b, msg)
+   *   raises(fn, ValueError, msg)  返回捕获到的异常
+   *   log(value)   记录中间值，结果在返回值的 logs 里（用于跨进程比对）
+   */
+  py: (file: string, code: string, opts?: { timeoutMs?: number; env?: Record<string, string> }) => Promise<ProbeResult>;
 }
 
 export interface Goal {
@@ -51,6 +63,13 @@ export interface CheckDefinition {
   /** 你该改哪些文件 */
   files: string[];
   hints: string[];
+  /**
+   * 显式前置考点。给了这个就**不再看 zone 的线性顺序**，只看这几个是否通过。
+   *
+   * 用途是「独立支线」：Python 轨道不该被要求先通关 18 个 TypeScript 考点。
+   * 主线 Zone 2..5 依然走 zone 线性解锁，靠 zone 字段判断。
+   */
+  requires?: string[];
   goals: Goal[];
 }
 
@@ -164,6 +183,15 @@ const makeCtx = (root: string): CheckContext => ({
     return (await import(`${pathToFileURL(full).href}?v=${Date.now()}`)) as T;
   },
   mockLlm: withMockLlm,
+  py: async (file, code, opts) => {
+    const res = await runProbe({ root, file, code, ...opts });
+    if (!res.ok) {
+      // 统一包装成 AssertionError：这样才能「一次报全所有缺口」，
+      // 否则 python 侧的失败会被当成运行时崩溃，直接中断整关。
+      throw new AssertionError(res.detail ?? "python 探针失败（没有给出原因）");
+    }
+    return res;
+  },
   serve: async (handler, fn) => {
     const { createServer } = await import("node:http");
     let lastHandlerError: Error | null = null;

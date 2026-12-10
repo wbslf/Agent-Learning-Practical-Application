@@ -29,12 +29,15 @@ export function findCheck(all: CheckDefinition[], id: string): CheckDefinition |
   return all.find((c) => c.id === id);
 }
 
-/** 线性解锁：本 zone 全部通过后，下一 zone 打开。 */
+/** 线性解锁：本 zone 全部通过后，下一 zone 打开。单独给了 requires 的考点按 requires 判。 */
 export function isUnlocked(all: CheckDefinition[], id: string, completed: Set<string>): boolean {
   const target = findCheck(all, id);
   if (!target) return false;
+  // 独立支线（比如 Python 轨道）：只依赖显式声明的前置，不受 zone 线性顺序限制。
+  // 没有这一条，你就得先通关 18 个 TypeScript 考点才能碰 Python —— 没道理。
+  if (target.requires) return target.requires.every((r) => completed.has(r));
   if (target.zone === 1) return true;
-  const prevZone = all.filter((c) => c.zone === target.zone - 1);
+  const prevZone = all.filter((c) => c.zone === target.zone - 1 && !c.requires);
   return prevZone.length > 0 && prevZone.every((c) => completed.has(c.id));
 }
 
@@ -48,4 +51,10 @@ export const ZONE_META: Record<number, { name: string; tagline: string }> = {
   3: { name: "检索术", tagline: "给自己的模型喂它没见过的资料，并且能溯源" },
   4: { name: "编排者", tagline: "多步任务、条件分支、中断恢复、失败隔离" },
   5: { name: "上线之路", tagline: "能观测、能评测、能被别的 Agent 当工具用" },
+  6: { name: "Python 工坊", tagline: "同一套道理换个语言：类型、并发、检索，Python 的坑不一样" },
 };
+
+/** 所有出现过的 zone，按序。dashboard / check 都靠它遍历，新增 zone 不用改两处。 */
+export function zoneNumbers(all: CheckDefinition[]): number[] {
+  return [...new Set(all.map((c) => c.zone))].sort((a, b) => a - b);
+}
